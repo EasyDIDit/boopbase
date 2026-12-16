@@ -3,6 +3,7 @@ import connectDB from '@/lib/mongodb';
 import User from '@/lib/models/User';
 import { getSessionUsername } from '@/lib/session';
 import { claimDevice } from '@/lib/claimDevice';
+import { LIMITS, clientIp, hitLimit, retryAfterSeconds } from '@/lib/rateLimit';
 
 export async function POST(request: NextRequest) {
   try {
@@ -11,8 +12,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Sign in to claim this Boop' }, { status: 401 });
     }
 
+    // Per visitor and per account, so codes can't be guessed by trying many (Dec 16, 2026).
+    if (
+      (await hitLimit(LIMITS.claimIp, clientIp(request), { failOpen: true })) ||
+      (await hitLimit(LIMITS.claimAccount, username, { failOpen: true }))
+    ) {
+      return NextResponse.json(
+        { error: 'Too many tries. Wait a few minutes and try again.' },
+        { status: 429, headers: { 'Retry-After': String(retryAfterSeconds(LIMITS.claimIp)) } }
+      );
+    }
+
     const body = await request.json().catch(() => ({}));
-    const code = String(body.code || '').toUpperCase().trim();
+    const code = String(body.code || '').toUpperCase().trim().slice(0, 32);
     if (!code) {
       return NextResponse.json({ error: 'Code is required' }, { status: 400 });
     }

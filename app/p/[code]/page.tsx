@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
+import { LIMITS, clientIp, hitLimit } from '@/lib/rateLimit';
 import { SESSION_COOKIE, usernameFromSessionToken } from '@/lib/session';
 import { claimDevice } from '@/lib/claimDevice';
 import connectDB from '@/lib/mongodb';
@@ -14,11 +15,23 @@ interface Props {
 
 export default async function TapPage({ params }: Props) {
   const { code } = await params;
-  const cleanCode = (code || '').toUpperCase().trim();
+  const cleanCode = (code || '').toUpperCase().trim().slice(0, 32);
 
   await connectDB();
 
   const device = await Device.findOne({ code: cleanCode });
+
+  // Taps on a claimed Boop go straight to the profile and are never limited. Unknown or unclaimed codes count per
+  // visitor, so nobody can walk through codes looking for unclaimed cards (Dec 16, 2026).
+  const landsOnProfile = !!device && device.status !== 'disabled' && !!device.ownerUsername;
+  if (!landsOnProfile && (await hitLimit(LIMITS.codeLookupIp, clientIp({ headers: await headers() }), { failOpen: true }))) {
+    return (
+      <ClaimStatusScreen
+        title="Slow down a sec"
+        body="Too many codes from here. Wait a few minutes, then tap your Boop again."
+      />
+    );
+  }
 
   if (!device) {
     return (

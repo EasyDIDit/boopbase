@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { isOwner, isAdminUsername } from '@/lib/ownerAuth';
 
@@ -95,6 +96,32 @@ export function isSessionOwner(request: NextRequest) {
 export function isSessionAdmin(request: NextRequest) {
   const u = getSessionUsername(request);
   return isAdminUsername(u);
+}
+
+/**
+ * Two-step login ticket: proves the password step passed, good for 5 minutes, only for /api/login/two-step.
+ * Signed with a key derived from SESSION_SECRET (not the secret itself), so a ticket can never pass as a session cookie.
+ */
+const TICKET_MAX_AGE = 5 * 60;
+function ticketKey(): string {
+  return crypto.createHmac('sha256', getSecret()).update('boop-two-step-ticket-v1').digest('hex');
+}
+
+export function signTwoStepTicket(username: string): string {
+  return jwt.sign({ sub: username.toLowerCase(), typ: '2step' }, ticketKey(), { algorithm: 'HS256', expiresIn: TICKET_MAX_AGE });
+}
+
+export function usernameFromTwoStepTicket(ticket: string | undefined): string | null {
+  if (!ticket || ticket.length > 2000) return null;
+  try {
+    const payload = jwt.verify(ticket, ticketKey(), { algorithms: ['HS256'] });
+    if (typeof payload === 'object' && payload.typ === '2step' && typeof payload.sub === 'string' && payload.sub) {
+      return payload.sub.toLowerCase();
+    }
+  } catch {
+    /* invalid / expired */
+  }
+  return null;
 }
 
 export const unauthorized = () => NextResponse.json({ error: 'Not logged in' }, { status: 401 });

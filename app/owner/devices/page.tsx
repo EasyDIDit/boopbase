@@ -242,6 +242,12 @@ export default function OwnerDevicesPage() {
           >
             Mailing list
           </Link>
+          <Link
+            href="/owner/security"
+            className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-zinc-800 px-3 text-sm font-semibold text-white/80"
+          >
+            Two-step login
+          </Link>
           </div>
         </div>
         <p className="mt-2 text-sm text-white/60">Make a code, write only this URL on the chip, then pack it.</p>
