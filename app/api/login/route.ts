@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import connectDB from '@/lib/mongodb';
 import User from '@/lib/models/User';
-import { setSessionCookie } from '@/lib/session';
+import { setSessionCookie, signTwoStepTicket } from '@/lib/session';
 import { LIMITS, clientIp, hitLimit, retryAfterSeconds } from '@/lib/rateLimit';
 
 const tooMany = (seconds: number) =>
@@ -49,6 +49,11 @@ export async function POST(request: NextRequest) {
 
     if (!isPasswordValid) {
       return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
+    }
+
+    // Two-step login (opt-in): the password was right, but the session only starts after the authenticator code.
+    if (user.twoStepEnabled === true) {
+      return NextResponse.json({ twoStep: true, ticket: signTwoStepTicket(user.username) });
     }
 
     user.lastLogin = new Date();

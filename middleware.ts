@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isGonePath, isScannerPath } from "@/lib/gone-paths";
 import { TempBan } from "@/lib/tempBan";
+import { csrfBlocked } from "@/lib/csrf";
 
 const gone = () =>
   new NextResponse("Gone", {
@@ -40,6 +41,19 @@ export function middleware(request: NextRequest) {
     return gone();
   }
   if (isGonePath(pathname)) return gone();
+  // Form-origin (CSRF) check: cookie-signed API writes must come from a Boop page.
+  if (
+    csrfBlocked({
+      method: request.method,
+      pathname,
+      hasSessionCookie: !!request.cookies.get("boop_session")?.value,
+      origin: request.headers.get("origin"),
+      referer: request.headers.get("referer"),
+      requestHost: request.headers.get("x-forwarded-host") || request.headers.get("host") || request.nextUrl.host,
+    })
+  ) {
+    return NextResponse.json({ error: "Request blocked: open this page on boopbase.com and try again." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
   if (pathname.length > 1 && pathname.endsWith("/")) {
     const dest = new URL(request.url);
     dest.pathname = pathname.replace(/\/+$/, "") || "/";

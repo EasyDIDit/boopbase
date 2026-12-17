@@ -61,6 +61,17 @@ const UserSchema = new mongoose.Schema({
   resetTokenHash: { type: String, select: false },
   resetTokenExpires: { type: Date, select: false },
   passwordChangedAt: { type: Date },
+  /**
+   * Two-step login (TOTP authenticator app), opt-in, for owner/admin accounts (Dec 16, 2026). Off until the account
+   * enrolls at /owner/security. Secrets and recovery-code hashes are select:false, so normal reads never return them.
+   */
+  twoStepEnabled: { type: Boolean, default: false },
+  twoStepEnabledAt: { type: Date },
+  totpSecret: { type: String, select: false },
+  totpPendingSecret: { type: String, select: false },
+  totpPendingAt: { type: Date, select: false },
+  totpLastStep: { type: Number, select: false },
+  totpRecoveryHashes: { type: [String], select: false, default: undefined },
   views: { type: Number, default: 0 },
   /** Insights: Add to Contacts downloads and social icon taps (counted from launch of this feature). */
   contactSaves: { type: Number, default: 0 },

@@ -16,6 +16,16 @@ export const LIMITS = {
   resetIp: { name: 'reset-ip', max: 5, windowMs: 60 * MIN },
   resetEmail: { name: 'reset-email', max: 3, windowMs: 60 * MIN },
   verifyIp: { name: 'verify-ip', max: 10, windowMs: 60 * MIN },
+  /** Claiming a Boop by code (Dec 16, 2026): stops code guessing. */
+  claimIp: { name: 'claim-ip', max: 20, windowMs: 15 * MIN },
+  claimAccount: { name: 'claim-acct', max: 10, windowMs: 15 * MIN },
+  /** /p/CODE views that don't land on a claimed profile (unknown or unclaimed codes), per visitor. */
+  codeLookupIp: { name: 'code-ip', max: 40, windowMs: 15 * MIN },
+  /** Two-step login codes. */
+  twoStepAccount: { name: '2step-acct', max: 6, windowMs: 15 * MIN },
+  twoStepIp: { name: '2step-ip', max: 20, windowMs: 15 * MIN },
+  /** Turning two-step on or off (separate from sign-in codes, so setting it up never locks the sign-in). */
+  twoStepSetup: { name: '2step-setup', max: 10, windowMs: 15 * MIN },
   /** One counted view per visitor per profile per 30 minutes. */
   viewDedupe: { name: 'view', max: 1, windowMs: 30 * MIN },
   /** One counted tap per visitor per link (or social row) per minute. */

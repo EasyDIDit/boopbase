@@ -57,6 +57,12 @@ export async function POST(request: NextRequest) {
 
     // If a device code is present, validate before creating the account
     if (code) {
+      if (await hitLimit(LIMITS.claimIp, clientIp(request), { failOpen: true })) {
+        return NextResponse.json(
+          { error: 'Too many tries. Wait a few minutes and try again.' },
+          { status: 429, headers: { 'Retry-After': '900' } }
+        );
+      }
       const blocked = await checkClaimable(code, username, email);
       if (blocked) return NextResponse.json(blocked.body, { status: blocked.status });
     }

@@ -3,18 +3,10 @@ import connectDB from '@/lib/mongodb';
 import Device from '@/lib/models/Device';
 import { isOwner } from '@/lib/ownerAuth';
 import { getSessionUsername } from '@/lib/session';
+import { makeDeviceCode as makeCode } from '@/lib/deviceCode';
 
 /** Live host — apex boopbase.com can 402 when that deployment is paused */
 const PUBLIC_ORIGIN = 'https://www.boopbase.com';
-
-function makeCode() {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let code = '';
-  for (let i = 0; i < 6; i++) {
-    code += alphabet[Math.floor(Math.random() * alphabet.length)];
-  }
-  return code;
-}
 
 function cleanCustomCode(raw: string) {
   return raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
