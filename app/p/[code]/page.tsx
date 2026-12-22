@@ -2,12 +2,14 @@ import { redirect } from 'next/navigation';
 import { cookies, headers } from 'next/headers';
 import { LIMITS, clientIp, hitLimit } from '@/lib/rateLimit';
 import { SESSION_COOKIE, usernameFromSessionToken } from '@/lib/session';
-import { claimDevice } from '@/lib/claimDevice';
+import { claimDevice, EMAIL_UNVERIFIED_CLAIM_MESSAGE } from '@/lib/claimDevice';
 import connectDB from '@/lib/mongodb';
 import Device from '@/lib/models/Device';
 import User from '@/lib/models/User';
 import ClaimReadyScreen from '@/components/ClaimReadyScreen';
 import ClaimStatusScreen from '@/components/ClaimStatusScreen';
+import ResendLinkButton from '@/components/ResendLinkButton';
+import Link from 'next/link';
 
 interface Props {
   params: Promise<{ code: string }>;
@@ -74,8 +76,25 @@ export default async function TapPage({ params }: Props) {
   if (device.status === 'sold' && sessionUser) {
     const me = await User.findOne({ username: sessionUser });
     if (me) {
-      const result = await claimDevice(cleanCode, { username: me.username, email: me.email });
+      const result = await claimDevice(cleanCode, {
+        username: me.username,
+        email: me.email,
+        emailVerified: me.emailVerified === true,
+      });
       if (result.status === 200) redirect(`/${me.username}`);
+      if (result.body.reason === 'email_unverified') {
+        return (
+          <ClaimStatusScreen title="Confirm your email" body={EMAIL_UNVERIFIED_CLAIM_MESSAGE}>
+            <ResendLinkButton code={cleanCode} label="Email me a setup link instead" />
+            <Link
+              href="/dashboard"
+              className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-white px-4 text-sm font-bold text-black"
+            >
+              Open dashboard to confirm email
+            </Link>
+          </ClaimStatusScreen>
+        );
+      }
     }
   }
 

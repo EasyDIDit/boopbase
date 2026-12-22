@@ -37,6 +37,8 @@ const DeviceSchema = new mongoose.Schema({
     type: String,
     default: '',
   },
+  /** Which online-order line this card filled. Missing on cards assigned before line tracking. */
+  orderLine: { type: Number },
   /** Opt-in: only cards EASY moves into online stock can be auto-assigned to web orders. Default = in-person stock. */
   onlineStock: { type: Boolean, default: false },
   /** How it was sold. Existing records without a value read as in_person (not rewritten). */

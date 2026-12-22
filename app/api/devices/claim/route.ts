@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Account not found' }, { status: 401 });
     }
 
-    const result = await claimDevice(code, { username, email: user.email });
+    const result = await claimDevice(code, { username, email: user.email, emailVerified: user.emailVerified === true });
     return NextResponse.json(result.body, { status: result.status });
   } catch (error) {
     console.error('Claim device error:', error);
