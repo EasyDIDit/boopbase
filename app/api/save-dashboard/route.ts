@@ -5,6 +5,7 @@ import { getSessionUsername, unauthorized } from '@/lib/session';
 import { normalizeLinkUrl } from '@/lib/safeUrl';
 import { cleanImageValue } from '@/lib/imageGuard';
 import { cleanEmail, isValidEmail } from '@/lib/authTokens';
+import { planLoginEmailChange } from '@/lib/loginEmail';
 import { sendVerificationEmail } from '@/lib/emailVerification';
 import { isOfficialPaymentUrl, isPaymentPlatform } from '@/lib/socialPlatforms';
 
@@ -101,19 +102,20 @@ export async function POST(request: NextRequest) {
       updateData.contactEmail = ce;
     }
 
-    // Login email: valid, not used by another account; a change needs re-confirming.
+    // Login email: valid, not used by another account. A real change clears confirmation
+    // and a new link is sent below, so the new address cannot claim a sold Boop yet.
     let loginEmailChanged = false;
     if ('email' in updateData) {
-      const next = cleanEmail(updateData.email);
-      const prev = cleanEmail(current.email);
-      if (next === prev) {
+      const plan = planLoginEmailChange(current.email, updateData.email);
+      if (plan.action === 'unchanged') {
         delete updateData.email;
+      } else if (plan.action === 'invalid') {
+        return NextResponse.json({ error: plan.error }, { status: 400 });
       } else {
-        if (!isValidEmail(next)) return NextResponse.json({ error: 'Login email does not look right.' }, { status: 400 });
-        const taken = await User.findOne({ email: next, username: { $ne: username } }).select('_id').lean();
+        const taken = await User.findOne({ email: plan.email, username: { $ne: username } }).select('_id').lean();
         if (taken) return NextResponse.json({ error: 'That login email is already used by another account.' }, { status: 400 });
-        updateData.email = next;
-        updateData.emailVerified = false;
+        updateData.email = plan.email;
+        updateData.emailVerified = plan.emailVerified;
         loginEmailChanged = true;
       }
     }

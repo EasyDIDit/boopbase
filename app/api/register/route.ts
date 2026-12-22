@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
           { status: 429, headers: { 'Retry-After': '900' } }
         );
       }
-      const blocked = await checkClaimable(code, username, email);
+      const blocked = await checkClaimable(code, username, email, false);
       if (blocked) return NextResponse.json(blocked.body, { status: blocked.status });
     }
 
@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
     let claimedCode: string | null = null;
     let claimError: string | null = null;
     if (code) {
-      const result = await claimDevice(code, { username, email });
+      const result = await claimDevice(code, { username, email, emailVerified: false });
       if (result.status === 200) claimedCode = code;
       else claimError = String(result.body.error || 'Could not claim this Boop');
     }
