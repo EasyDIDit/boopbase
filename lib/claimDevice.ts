@@ -1,12 +1,15 @@
 import Device from '@/lib/models/Device';
 import Customer from '@/lib/models/Customer';
 import { markSubscriberCustomer } from '@/lib/subscribers';
-import { maySignedInUserClaim } from '@/lib/provision';
+import { maySignedInUserClaim, soldCardEmailDenial, type ClaimUser } from '@/lib/provision';
 
 export type ClaimResult = { status: number; body: Record<string, unknown> };
 
 export const SOLD_TO_OTHER_MESSAGE =
   'This Boop was bought with a different email. Sign in with the email you used at checkout, or open the setup link from your BOOP email.';
+
+export const EMAIL_UNVERIFIED_CLAIM_MESSAGE =
+  'Confirm your login email before this Boop can be linked to your account. Open the confirmation link we sent, or send a new one from Account on your dashboard, then tap the card again. You can also use the setup link from your checkout email.';
 
 export async function upsertCustomer(email: string | undefined, username: string) {
   if (!email) return;
@@ -20,15 +23,25 @@ export async function upsertCustomer(email: string | undefined, username: string
 }
 
 /** Pre-check without writing (used by /register before creating the account). */
-export async function checkClaimable(code: string, username: string, email: string): Promise<ClaimResult | null> {
+export async function checkClaimable(
+  code: string,
+  username: string,
+  email: string,
+  emailVerified?: boolean
+): Promise<ClaimResult | null> {
   const device = await Device.findOne({ code });
   if (!device) return { status: 404, body: { error: 'That code is not in our shop' } };
   if (device.status === 'disabled') return { status: 400, body: { error: 'This Boop is retired' } };
   if (device.ownerUsername && device.ownerUsername !== username) {
     return { status: 409, body: { error: 'This Boop is already claimed' } };
   }
-  if (!device.ownerUsername && !maySignedInUserClaim(device, { email })) {
-    return { status: 403, body: { error: SOLD_TO_OTHER_MESSAGE, reason: 'sold_to_other' } };
+  if (!device.ownerUsername) {
+    const user: ClaimUser = { email, emailVerified };
+    // The checkout email is right, but not confirmed yet. Let the account be created;
+    // claimDevice refuses the card and explains how to confirm.
+    if (soldCardEmailDenial(device, user) !== 'email_unverified' && !maySignedInUserClaim(device, user)) {
+      return { status: 403, body: { error: SOLD_TO_OTHER_MESSAGE, reason: 'sold_to_other' } };
+    }
   }
   return null;
 }
@@ -39,7 +52,7 @@ export async function checkClaimable(code: string, username: string, email: stri
  */
 export async function claimDevice(
   code: string,
-  user: { username: string; email?: string },
+  user: { username: string; email?: string; emailVerified?: boolean },
   opts: { viaClaimLink?: boolean } = {}
 ): Promise<ClaimResult> {
   const { username } = user;
@@ -58,8 +71,15 @@ export async function claimDevice(
     return { status: 409, body: { error: 'This Boop is already claimed' } };
   }
 
-  const allowed = opts.viaClaimLink || maySignedInUserClaim(device, user);
-  if (!allowed) return { status: 403, body: { error: SOLD_TO_OTHER_MESSAGE, reason: 'sold_to_other' } };
+  if (!opts.viaClaimLink) {
+    const denial = soldCardEmailDenial(device, user);
+    if (denial === 'email_unverified') {
+      return { status: 403, body: { error: EMAIL_UNVERIFIED_CLAIM_MESSAGE, reason: 'email_unverified' } };
+    }
+    if (!maySignedInUserClaim(device, user)) {
+      return { status: 403, body: { error: SOLD_TO_OTHER_MESSAGE, reason: 'sold_to_other' } };
+    }
+  }
 
   const set: Record<string, unknown> = { status: 'claimed', ownerUsername: username, claimedAt: new Date() };
   if (!device.orderEmail && user.email) set.orderEmail = user.email.toLowerCase();

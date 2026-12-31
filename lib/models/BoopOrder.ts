@@ -29,6 +29,15 @@ const BoopOrderSchema = new mongoose.Schema({
   },
   /** Logo cards still to print + program + link (sum of owed on custom lines). Not counted in shortfall. */
   toMake: { type: Number, default: 0 },
+  /**
+   * Online provision only. False until stock reservation finishes, so a retry after a crash
+   * finishes the remainder instead of skipping it. Missing on orders written before this field:
+   * those are already settled and must not be reserved again.
+   */
+  reservationComplete: { type: Boolean },
+  /** Short lease so two retries cannot reserve the same order at once. Cleared when reservation finishes. */
+  reservationLock: { type: String },
+  reservationLockUntil: { type: Date },
   createdAt: { type: Date, default: Date.now },
 }, { collection: 'boop_orders' });
 

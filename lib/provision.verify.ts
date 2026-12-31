@@ -1,7 +1,7 @@
 // Run: npx tsx lib/provision.verify.ts
 import assert from 'node:assert/strict';
 import {
-  claimTokenFor, hashClaimToken, normalizeColor, REMINDER_DAYS, reminderDue, signNotify, maySignedInUserClaim, parseProvisionBody, provisionSecret, signProvision, verifyProvisionSignature,
+  claimTokenFor, hashClaimToken, normalizeColor, REMINDER_DAYS, reminderDue, signNotify, maySignedInUserClaim, soldCardEmailDenial, parseProvisionBody, provisionSecret, signProvision, verifyProvisionSignature,
 } from './provision';
 
 const secret = 'x'.repeat(40);
@@ -25,10 +25,16 @@ assert.deepEqual(parseProvisionBody({ orderId: 'cs_test_abc123', email: 'A@B.co'
 for (const bad of [{}, { orderId: 'x', email: 'a@b.co' }, { orderId: 'cs_test_1', email: 'nope' }, { orderId: 'cs_test_1', email: 'a@b.co', quantity: 0 }, { orderId: 'cs_test_1', email: 'a@b.co', productType: 'hat' }]) {
   assert.equal(parseProvisionBody(bad), null, JSON.stringify(bad));
 }
-// Tap-to-claim rules
+// Tap-to-claim rules. A sold card with a checkout email requires a confirmed match.
 assert.ok(maySignedInUserClaim({ status: 'ready' }, { email: 'x@y.z' }), 'ready: anyone');
-assert.ok(maySignedInUserClaim({ status: 'sold', orderEmail: 'buyer@x.co' }, { email: 'BUYER@x.co' }), 'sold: matching email');
-assert.ok(!maySignedInUserClaim({ status: 'sold', orderEmail: 'buyer@x.co' }, { email: 'other@x.co' }), 'sold: stranger blocked');
+assert.ok(maySignedInUserClaim({ status: 'ready' }, { email: 'x@y.z', emailVerified: false }), 'ready: unverified still allowed');
+assert.ok(!maySignedInUserClaim({ status: 'sold', orderEmail: 'buyer@x.co' }, { email: 'BUYER@x.co' }), 'sold: matching email still needs confirmation');
+assert.ok(!maySignedInUserClaim({ status: 'sold', orderEmail: 'buyer@x.co' }, { email: 'BUYER@x.co', emailVerified: false }), 'sold: unverified blocked');
+assert.ok(maySignedInUserClaim({ status: 'sold', orderEmail: 'buyer@x.co' }, { email: 'BUYER@x.co', emailVerified: true }), 'sold: verified matching email');
+assert.ok(!maySignedInUserClaim({ status: 'sold', orderEmail: 'buyer@x.co' }, { email: 'other@x.co', emailVerified: true }), 'sold: stranger blocked');
+assert.equal(soldCardEmailDenial({ status: 'sold', orderEmail: 'buyer@x.co' }, { email: 'buyer@x.co', emailVerified: false }), 'email_unverified');
+assert.equal(soldCardEmailDenial({ status: 'sold', orderEmail: 'buyer@x.co' }, { email: 'other@x.co', emailVerified: true }), 'sold_to_other');
+assert.equal(soldCardEmailDenial({ status: 'sold', orderEmail: 'buyer@x.co' }, { email: 'buyer@x.co', emailVerified: true }), null);
 assert.ok(maySignedInUserClaim({ status: 'sold', orderEmail: '' }, {}), 'sold without email: open');
 assert.ok(!maySignedInUserClaim({ status: 'claimed' }, {}) && !maySignedInUserClaim({ status: 'disabled' }, {}));
 const D = 86400000, sold = new Date(0);

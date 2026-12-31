@@ -58,7 +58,7 @@ export default async function ClaimLinkPage({ params }: Props) {
         <div className="rounded-3xl bg-zinc-900 px-5 py-5 text-center">
           <h1 className="text-2xl font-extrabold">{state === 'replaced' ? 'A newer link was sent' : 'This link expired'}</h1>
           <p className="mt-2 text-sm text-white/70">
-            Your card {device.code} is still saved for you. Tap it when it arrives and sign in with the email you used at checkout,
+            Your card {device.code} is still saved for you. Tap it when it arrives and sign in with the confirmed email you used at checkout,
             or get a new setup link by email.
           </p>
         </div>

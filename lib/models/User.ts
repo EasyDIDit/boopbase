@@ -53,7 +53,10 @@ const UserSchema = new mongoose.Schema({
   contactEmail: { type: String, default: '' },
   /** When true, the public page shows an email icon for contactEmail. Default off. vCard is unchanged. */
   showContactEmail: { type: Boolean, default: false },
-  /** Login email confirmed by link. Undefined on accounts made before verification existed (treated as not asked). */
+  /**
+   * Login email confirmed by link. Undefined on accounts made before verification existed.
+   * Sold-card email matching requires true, so an unconfirmed address cannot claim someone else's Boop.
+   */
   emailVerified: { type: Boolean },
   /** One-time token hashes (never the raw token). select:false keeps them out of every normal read. */
   emailVerifyTokenHash: { type: String, select: false },

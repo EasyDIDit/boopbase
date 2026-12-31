@@ -109,18 +109,39 @@ export function parseProvisionBody(raw: unknown): ProvisionBody | null {
   };
 }
 
+export type ClaimUser = { email?: string; emailVerified?: boolean };
+export type SoldClaimDenial = 'sold_to_other' | 'email_unverified';
+
+/**
+ * Why a signed-in account may not take a sold card by email.
+ * Null when this rule does not apply (not sold, no checkout email, or the email is confirmed and matches).
+ * Matching the checkout email is not enough: `emailVerified` must be true, so a new account or an
+ * unconfirmed email change cannot claim someone else's Boop.
+ */
+export function soldCardEmailDenial(
+  device: { status: string; orderEmail?: string },
+  user: ClaimUser
+): SoldClaimDenial | null {
+  if (device.status !== 'sold') return null;
+  const orderEmail = (device.orderEmail || '').toLowerCase();
+  if (!orderEmail) return null;
+  if ((user.email || '').toLowerCase() !== orderEmail) return 'sold_to_other';
+  if (user.emailVerified !== true) return 'email_unverified';
+  return null;
+}
+
 /**
  * Tap-to-claim rule for a device that is not yet claimed (the setup link is checked separately).
- * - ready: anyone signed in (unchanged behaviour).
- * - sold: only the account whose email matches orderEmail — also after the link expires.
- *   A sold device with no orderEmail stays open like ready.
+ * - ready: anyone signed in (unchanged behaviour, including before the email is confirmed).
+ * - sold with no orderEmail: open, same as ready.
+ * - sold with an orderEmail: only the account whose confirmed login email matches.
  */
-export function maySignedInUserClaim(device: { status: string; orderEmail?: string }, user: { email?: string }): boolean {
+export function maySignedInUserClaim(device: { status: string; orderEmail?: string }, user: ClaimUser): boolean {
   if (device.status === 'ready') return true;
   if (device.status !== 'sold') return false;
   const orderEmail = (device.orderEmail || '').toLowerCase();
   if (!orderEmail) return true;
-  return (user.email || '').toLowerCase() === orderEmail;
+  return soldCardEmailDenial(device, user) === null;
 }
 
 const DAY = 24 * 60 * 60 * 1000;

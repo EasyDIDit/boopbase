@@ -5,7 +5,8 @@ import Device from '@/lib/models/Device';
 import Customer from '@/lib/models/Customer';
 import { markSubscriberCustomer } from '@/lib/subscribers';
 import { parseProvisionBody, provisionSecret, verifyProvisionSignature } from '@/lib/provision';
-import { currentLink, publicBase, reserveFromStock, type CardLink } from '@/lib/cardLinks';
+import { currentLink, publicBase, type CardLink } from '@/lib/cardLinks';
+import { finishOrderReservation, mongoReservationPort } from '@/lib/orderReservation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,6 +15,9 @@ export const dynamic = 'force-dynamic';
  * Store → boopbase: "this Boop sold". HMAC-signed (BOOPBASE_PROVISION_SECRET), idempotent on orderId.
  * Reserves `quantity` pre-programmed ready devices marked onlineStock (in-person stock is never touched) as sold to the checkout email, each with its own 30-day
  * setup link. Short stock never fails the sale: the gap is recorded as `shortfall` and shown on the owner screen.
+ * The paid order row is written first. `reservationComplete` stays false until stock reservation finishes,
+ * so a crash in between is retried: the next call reserves only the cards still missing and never double-assigns stock.
+ * Orders written before that field existed have no flag and are treated as already settled.
  */
 export async function POST(request: NextRequest) {
   const secret = provisionSecret();
@@ -54,6 +58,7 @@ export async function POST(request: NextRequest) {
             shortfall: body.quantity,
             lines: body.lines.map((l) => ({ ...l, owed: l.quantity })),
             toMake: 0,
+            reservationComplete: false,
           },
         },
         { upsert: true }
@@ -71,22 +76,24 @@ export async function POST(request: NextRequest) {
         { upsert: true }
       );
       await markSubscriberCustomer(body.email, 'purchase', body.name);
-      // Stock lines reserve from online stock of their color. Logo (custom) lines are printed fresh per order:
-      // never auto-assigned, they go on EASY's to-make list on /owner/devices.
-      const lines = body.lines.map((l) => ({ ...l, owed: l.quantity }));
-      let reserved = 0;
-      for (const l of lines) {
-        if (l.custom) continue;
-        const links = await reserveFromStock(secret, base, body, l.quantity, l.color);
-        l.owed -= links.length;
-        reserved += links.length;
-      }
-      const shortfall = lines.filter((l) => !l.custom).reduce((n, l) => n + l.owed, 0);
-      const toMake = lines.filter((l) => l.custom).reduce((n, l) => n + l.owed, 0);
-      await BoopOrder.updateOne({ orderId: body.orderId }, { $set: { lines, shortfall, toMake } });
-      if (shortfall) {
-        console.warn(JSON.stringify({ msg: 'provision.stock_shortfall', orderId: body.orderId, quantity: body.quantity, reserved, byColor: lines.filter((l) => !l.custom && l.owed).map((l) => `${l.color || 'any'}:${l.owed}`) }));
-      }
+    }
+
+    // First attempt and any retry of an unfinished order both land here. A completed (or legacy) order is a no-op.
+    const port = mongoReservationPort(secret, base);
+    let reservation = await finishOrderReservation(port, body.orderId);
+    for (let i = 0; i < 8 && reservation.status === 'busy'; i++) {
+      await new Promise((r) => setTimeout(r, 150));
+      reservation = await finishOrderReservation(port, body.orderId);
+    }
+    if (reservation.status === 'busy') {
+      return NextResponse.json({ error: 'temporary error' }, { status: 500 });
+    }
+    if (reservation.status === 'missing') throw new Error('order missing after upsert');
+    if (reservation.completedNow && !created) {
+      console.warn(JSON.stringify({ msg: 'provision.reservation_resumed', orderId: body.orderId, reserved: reservation.reserved, shortfall: reservation.shortfall }));
+    }
+    if (reservation.completedNow && reservation.shortfall) {
+      console.warn(JSON.stringify({ msg: 'provision.stock_shortfall', orderId: body.orderId, quantity: body.quantity, reserved: reservation.reserved, byColor: reservation.byColor }));
     }
 
     const order = await BoopOrder.findOne({ orderId: body.orderId });
